@@ -1,4 +1,4 @@
-from fman import DirectoryPaneCommand, show_alert, show_quicksearch, QuicksearchItem
+from fman import DirectoryPaneCommand, DirectoryPaneListener, show_alert, show_quicksearch, QuicksearchItem
 from fman.url import as_human_readable, as_url, splitscheme
 from fman.fs import FileSystem
 import fman.fs
@@ -444,3 +444,30 @@ class DateFilterFileSystem(FileSystem):
             return os.path.samefile(real_path1, real_path2)
         except (OSError, ValueError):
             return real_path1 == real_path2
+
+# Handle opening files from the datefilter view
+class DateFilterOpenListener(DirectoryPaneListener):
+    def on_command(self, command_name, args):
+        if command_name == 'open_file':
+            if 'url' in args:
+                url = args['url']
+                scheme, path = splitscheme(url)
+                if scheme == 'datefilter://':
+                    import urllib.parse
+
+                    # Parse path like "30/e%3A%2Fdownloads/file.txt"
+                    parts = path.split('/', 2)
+
+                    if len(parts) >= 3 and parts[0] in ['0', '3', '7', '30']:
+                        base_path = urllib.parse.unquote(parts[1])
+                        file_name = parts[2]
+                        full_path = os.path.join(base_path, file_name)
+
+                        if os.path.isdir(full_path):
+                            # Navigate to the directory
+                            self.pane.set_path(as_url(full_path))
+                            return None
+                        else:
+                            # For files, tell fman to open the real file URL
+                            return 'open_file', {'url': as_url(full_path)}
+        return None
